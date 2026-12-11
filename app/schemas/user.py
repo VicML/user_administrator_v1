@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
@@ -30,8 +31,10 @@ class _UserInput(BaseModel):
         if value is None:
             return None
         normalized = value.strip().lower()
-        if not normalized or any(char.isspace() for char in normalized):
-            raise ValueError("username must not contain whitespace")
+        if not re.fullmatch(r"[a-z0-9._-]+", normalized):
+            raise ValueError(
+                "username may contain only letters, digits, dot, dash, underscore"
+            )
         return normalized
 
 

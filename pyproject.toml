@@ -9,6 +9,7 @@ dependencies = [
     "fastapi[standard]>=0.167.0",
     "google-cloud-firestore>=2.34.3",
     "pwdlib[argon2]>=0.4.2",
+    "pydantic>=2.10,<3.0",
     "pyjwt>=2.15.1",
 ]
 
@@ -31,3 +32,4 @@ dev = [
 pythonpath = ["."]
 testpaths = ["tests"]
 asyncio_default_fixture_loop_scope = "function"
+markers = ["integration: requires the local Firestore emulator"]

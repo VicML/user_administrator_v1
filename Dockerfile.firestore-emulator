@@ -1,0 +1,8 @@
+FROM node:22-bookworm AS node-runtime
+FROM eclipse-temurin:25-jre-noble
+COPY --from=node-runtime /usr/local/ /usr/local/
+RUN npm install --global firebase-tools
+WORKDIR /workspace
+COPY firebase.json ./firebase.json
+EXPOSE 8085
+CMD ["firebase", "emulators:start", "--only", "firestore", "--project", "user-administrator-test", "--config", "/workspace/firebase.json"]

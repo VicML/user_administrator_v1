@@ -25,6 +25,7 @@ def test_user_create_normalizes_username_and_email():
     [
         {"username": "  "},
         {"username": "bad user"},
+        {"username": "bad/name"},
         {"email": "not-an-email"},
         {"role": "superuser"},
         {"first_name": "x" * 101},

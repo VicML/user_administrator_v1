@@ -1,0 +1,16 @@
+services:
+  firestore-emulator:
+    build:
+      context: .
+      dockerfile: Dockerfile.firestore-emulator
+    ports:
+      - "127.0.0.1:8085:8085"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8085').then(() => process.exit(0)).catch(() => process.exit(1))"
+      interval: 3s
+      timeout: 2s
+      retries: 20

@@ -1719,6 +1719,7 @@ dependencies = [
     { name = "fastapi", extra = ["standard"] },
     { name = "google-cloud-firestore" },
     { name = "pwdlib", extra = ["argon2"] },
+    { name = "pydantic" },
     { name = "pyjwt" },
 ]
 
@@ -1736,6 +1737,7 @@ requires-dist = [
     { name = "fastapi", extras = ["standard"], specifier = ">=0.167.0" },
     { name = "google-cloud-firestore", specifier = ">=2.34.3" },
     { name = "pwdlib", extras = ["argon2"], specifier = ">=0.4.2" },
+    { name = "pydantic", specifier = ">=2.10,<3.0" },
     { name = "pyjwt", specifier = ">=2.15.1" },
 ]
 
