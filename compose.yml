@@ -14,3 +14,16 @@ services:
       interval: 3s
       timeout: 2s
       retries: 20
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      FIRESTORE_EMULATOR_HOST: firestore-emulator:8085
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      firestore-emulator:
+        condition: service_healthy
