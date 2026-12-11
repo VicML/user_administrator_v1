@@ -7,3 +7,15 @@ __pycache__/
 .idea/
 .venv/
 .client-local.json
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+*.plan
+backend.hcl
+terraform.tfvars
+*.auto.tfvars
+*.auto.tfvars.json
+crash.log
+crash.*.log

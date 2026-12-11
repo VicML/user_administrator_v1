@@ -18,7 +18,7 @@ def main() -> None:
     parser.add_argument(
         "--artifact-dir",
         type=Path,
-        default=Path.home() / ".cache/app/releases",
+        default=Path.home() / ".cache/user-admin/releases",
     )
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[1]

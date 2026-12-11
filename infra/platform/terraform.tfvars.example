@@ -1,0 +1,9 @@
+project_id                          = "replace-with-existing-project-id"
+region                              = "southamerica-west1"
+environment                         = "dev"
+terraform_state_bucket_name        = "replace-with-bootstrap-state-bucket"
+terraform_pipeline_service_account = "terraform-pipeline-sa@replace-with-project-id.iam.gserviceaccount.com"
+image_registry_project_id         = ""
+notification_channels              = []
+alert_5xx_threshold                = 5
+alert_p95_latency_milliseconds     = 2000

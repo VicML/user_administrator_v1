@@ -1,0 +1,30 @@
+steps:
+  - id: build-test-runner
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -f
+      - ci/Dockerfile
+      - -t
+      - admin-ci:$COMMIT_SHA
+      - .
+
+  - id: verify-unit-integration-and-smoke
+    name: gcr.io/cloud-builders/docker
+    args: [run, --rm, admin-ci:$COMMIT_SHA]
+    waitFor: [build-test-runner]
+
+  - id: build-api-image
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --build-arg
+      - VCS_REF=$COMMIT_SHA
+      - --tag
+      - user-admin-pr:$COMMIT_SHA
+      - .
+    waitFor: [verify-unit-integration-and-smoke]
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+timeout: 3600s

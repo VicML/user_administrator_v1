@@ -1,0 +1,66 @@
+steps:
+  - id: validate-release-tag
+    name: python:3.13-slim
+    entrypoint: python
+    args:
+      - ci/validate_release.py
+      - $TAG_NAME
+      - $COMMIT_SHA
+      - prod
+
+  - id: build-test-runner
+    name: gcr.io/cloud-builders/docker
+    args: [build, -f, ci/Dockerfile, -t, admin-ci:$COMMIT_SHA, .]
+
+  - id: verify-unit-integration-and-smoke
+    name: gcr.io/cloud-builders/docker
+    args: [run, --rm, admin-ci:$COMMIT_SHA]
+    waitFor: [build-test-runner]
+
+  - id: promote-tested-staging-digest
+    name: gcr.io/cloud-builders/docker
+    entrypoint: sh
+    args: [ci/promote_and_pin.sh]
+    env:
+      - LOCATION=$_LOCATION
+      - IMAGE_PROJECT_ID=$_IMAGE_PROJECT_ID
+      - TAG_NAME=$TAG_NAME
+      - COMMIT_SHA=$COMMIT_SHA
+      - PROJECT_ID=$PROJECT_ID
+      - REGION=$_REGION
+      - ENVIRONMENT=prod
+      - API_RUNTIME_SERVICE_ACCOUNT_EMAIL=$_API_RUNTIME_SERVICE_ACCOUNT_EMAIL
+      - JWT_SECRET_VERSION=$_JWT_SECRET_VERSION
+      - JWT_ACTIVE_KID=$_JWT_ACTIVE_KID
+    waitFor: [verify-unit-integration-and-smoke]
+
+  - id: deploy-cloud-run-by-digest
+    name: gcr.io/google.com/cloudsdktool/google-cloud-cli:stable
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        gcloud run deploy "user-admin-prod" \
+          --project="$PROJECT_ID" \
+          --region="$_REGION" \
+          --image="$(cat /workspace/release-image-digest)" \
+          --service-account="$_API_RUNTIME_SERVICE_ACCOUNT_EMAIL" \
+          --set-env-vars="GOOGLE_CLOUD_PROJECT=$PROJECT_ID,JWT_ACTIVE_KID=$_JWT_ACTIVE_KID,JWT_ISSUER=user-administrator,JWT_AUDIENCE=user-administrator,APP_VERSION=$COMMIT_SHA" \
+          --set-secrets="JWT_SIGNING_KEYS_JSON=jwt-signing-keys:$_JWT_SECRET_VERSION" \
+          --allow-unauthenticated \
+          --quiet
+    waitFor: [promote-tested-staging-digest]
+
+substitutions:
+  _LOCATION: southamerica-west1
+  _REGION: southamerica-west1
+  _STATE_BUCKET: replace-with-bootstrap-state-bucket
+  _STATE_PREFIX: admin/service
+  _IMAGE_PROJECT_ID: replace-with-staging-image-project-id
+  _API_RUNTIME_SERVICE_ACCOUNT_EMAIL: replace-with-api-runtime-service-account
+  _JWT_SECRET_VERSION: '1'
+  _JWT_ACTIVE_KID: release-key
+options:
+  logging: CLOUD_LOGGING_ONLY
+  substitutionOption: MUST_MATCH
+timeout: 3600s
