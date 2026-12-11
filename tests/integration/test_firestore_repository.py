@@ -6,9 +6,13 @@ import pytest
 from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore
 
+from app.repositories.firestore_oauth_client_repository import (
+    FirestoreOAuthClientRepository,
+)
 from app.repositories.firestore_user_repository import FirestoreUserRepository
 from app.repositories.user_repository import DuplicateUsernameError
 from app.schemas.user import UserCreate, UserPatch
+from app.security.client_registry import ClientProvisioner
 from app.services.pagination import decode_cursor, encode_cursor
 
 pytestmark = pytest.mark.integration
@@ -165,6 +169,25 @@ def test_firestore_cursor_pages_are_ordered_without_duplicates(repository):
     finally:
         for user in created_users:
             repository.delete(user.id)
+
+
+def test_firestore_client_provisioning_stores_hash_and_is_idempotent(repository):
+    client_id = f"test-client-{uuid4().hex}"
+    client_repository = FirestoreOAuthClientRepository(
+        repository._client, collection=f"oauth_clients_{uuid4().hex}"
+    )
+    provisioner = ClientProvisioner(client_repository)
+
+    created = provisioner.provision(client_id, ["users:read"])
+    stored = client_repository.get(client_id)
+    repeated = provisioner.provision(client_id, ["users:write"])
+
+    assert created.client_secret
+    assert stored.secret_hash != created.client_secret
+    assert provisioner.authenticate(client_id, created.client_secret)
+    assert repeated.client_secret is None
+    assert stored.scopes == ["users:read"]
+    client_repository._clients.document(client_id).delete()
 
 
 def test_duplicate_username_is_rejected_in_firestore(repository):

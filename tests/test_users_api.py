@@ -1,12 +1,37 @@
+import base64
+
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
+from app.repositories.memory_oauth_client_repository import MemoryOAuthClientRepository
 from app.repositories.memory_user_repository import MemoryUserRepository
+from app.security.client_registry import ClientProvisioner
 
 
 def make_client():
-    return TestClient(create_app(user_repository=MemoryUserRepository()))
+    clients = MemoryOAuthClientRepository()
+    secret = (
+        ClientProvisioner(clients)
+        .provision("users-api-tests", ["users:read", "users:write", "users:admin"])
+        .client_secret
+    )
+    app = create_app(
+        user_repository=MemoryUserRepository(),
+        client_repository=clients,
+        token_signing_key="users-api-test-signing-key-at-least-32-bytes",
+        token_issuer="users-api-tests",
+        token_audience="users-api-tests",
+    )
+    client = TestClient(app)
+    basic = base64.b64encode(f"users-api-tests:{secret}".encode()).decode()
+    token = client.post(
+        "/oauth/token",
+        data={"grant_type": "client_credentials"},
+        headers={"Authorization": f"Basic {basic}"},
+    ).json()["access_token"]
+    client.headers.update({"Authorization": f"Bearer {token}"})
+    return client
 
 
 def user_payload(username="jane.doe"):

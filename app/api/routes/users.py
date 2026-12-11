@@ -16,6 +16,7 @@ from app.repositories.user_repository import (
     UserRepository,
 )
 from app.schemas.user import UserCreate, UserPage, UserPatch, UserRead
+from app.security.authorization import require_scopes
 from app.services.pagination import InvalidCursorError, decode_cursor, encode_cursor
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
@@ -29,7 +30,14 @@ RepositoryDep = Annotated[UserRepository, Depends(get_user_repository)]
 
 
 @router.post("", response_model=UserRead, status_code=status.HTTP_201_CREATED)
-def create_user(user: UserCreate, response: Response, repository: RepositoryDep):
+def create_user(
+    user: UserCreate,
+    response: Response,
+    repository: RepositoryDep,
+    claims: Annotated[dict, Depends(require_scopes("users:write"))],
+):
+    if user.role == "admin" and "users:admin" not in claims["scope"].split():
+        raise HTTPException(status_code=403, detail="users:admin scope is required")
     try:
         created = repository.create(user)
     except DuplicateUsernameError as exc:
@@ -43,7 +51,11 @@ def create_user(user: UserCreate, response: Response, repository: RepositoryDep)
 
 
 @router.get("/{user_id}", response_model=UserRead)
-def get_user(user_id: UUID, repository: RepositoryDep):
+def get_user(
+    user_id: UUID,
+    repository: RepositoryDep,
+    _: Annotated[dict, Depends(require_scopes("users:read"))],
+):
     user = repository.get(user_id)
     if user is None:
         raise HTTPException(
@@ -56,6 +68,7 @@ def get_user(user_id: UUID, repository: RepositoryDep):
 @router.get("", response_model=UserPage)
 def list_users(
     repository: RepositoryDep,
+    _: Annotated[dict, Depends(require_scopes("users:read"))],
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = None,
 ):
@@ -76,7 +89,14 @@ def list_users(
 
 
 @router.patch("/{user_id}", response_model=UserRead)
-def update_user(user_id: UUID, patch: UserPatch, repository: RepositoryDep):
+def update_user(
+    user_id: UUID,
+    patch: UserPatch,
+    repository: RepositoryDep,
+    claims: Annotated[dict, Depends(require_scopes("users:write"))],
+):
+    if patch.role == "admin" and "users:admin" not in claims["scope"].split():
+        raise HTTPException(status_code=403, detail="users:admin scope is required")
     try:
         user = repository.update(user_id, patch)
     except DuplicateUsernameError as exc:
@@ -93,7 +113,11 @@ def update_user(user_id: UUID, patch: UserPatch, repository: RepositoryDep):
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_user(user_id: UUID, repository: RepositoryDep) -> Response:
+def delete_user(
+    user_id: UUID,
+    repository: RepositoryDep,
+    _: Annotated[dict, Depends(require_scopes("users:write"))],
+) -> Response:
     if not repository.delete(user_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
