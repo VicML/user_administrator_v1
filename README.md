@@ -60,3 +60,7 @@ Store a JSON object containing the accepted keys in Secret Manager. When rotatin
 Configure JWT_SIGNING_KEYS_JSON as a reference to the secret and set JWT_ACTIVE_KID=2026-02. After waiting longer than the maximum token lifetime, publish a new secret version that removes 2026-01. Do not store this JSON in Git or in the image.
 
 The token endpoint still needs edge rate limiting before it is exposed in production. A per-instance limiter would not be effective as Cloud Run scales.
+
+## Logging and Monitoring
+
+Each request writes a JSON line to stdout with its severity, parameterized FastAPI route, method, status, duration, request ID, release, and GCP trace, when available. The route does not include specific IDs, and the middleware does not log query strings, headers, or request bodies. Cloud Run sends stdout logs to Cloud Logging and exposes request and latency metrics to Cloud Monitoring.

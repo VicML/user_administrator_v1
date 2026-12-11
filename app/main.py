@@ -1,7 +1,9 @@
 import json
 import os
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from uuid import uuid4
 
 from fastapi import FastAPI
 from google.auth.credentials import AnonymousCredentials
@@ -9,6 +11,7 @@ from google.cloud import firestore
 
 from app.api.routes.oauth import router as oauth_router
 from app.api.routes.users import router as users_router
+from app.observability.logging import configure_logging, trace_id_from_header
 from app.repositories.firestore_oauth_client_repository import (
     FirestoreOAuthClientRepository,
 )
@@ -29,6 +32,7 @@ def create_app(
     token_signing_keys: dict[str, str] | None = None,
     token_active_kid: str | None = None,
 ) -> FastAPI:
+    logger = configure_logging()
     project_id = os.getenv("GOOGLE_CLOUD_PROJECT")
     credentials = (
         AnonymousCredentials() if os.getenv("FIRESTORE_EMULATOR_HOST") else None
@@ -88,6 +92,41 @@ def create_app(
     app.state.client_repository = client_repository
     app.state.client_provisioner = ClientProvisioner(client_repository)
     app.state.token_issuer = issuer_service
+
+    @app.middleware("http")
+    async def log_http_request(request, call_next):
+        request_id = str(uuid4())
+        request.state.request_id = request_id
+        started = time.perf_counter()
+        status_code = 500
+        try:
+            response = await call_next(request)
+            status_code = response.status_code
+            response.headers["X-Request-ID"] = request_id
+            return response
+        except Exception:
+            status_code = 500
+            raise
+        finally:
+            route = request.scope.get("route")
+            route_path = getattr(route, "path", "unmatched")
+            severity = 40 if status_code >= 500 else 30 if status_code >= 400 else 20
+            logger.log(
+                severity,
+                "HTTP request completed",
+                extra={
+                    "event": "http_request",
+                    "request_id": request_id,
+                    "method": request.method,
+                    "route": route_path,
+                    "status_code": status_code,
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                    "release": os.getenv("APP_VERSION", "local"),
+                    "trace": trace_id_from_header(
+                        request.headers.get("X-Cloud-Trace-Context")
+                    ),
+                },
+            )
 
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:
