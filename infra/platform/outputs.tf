@@ -13,6 +13,11 @@ output "api_runtime_service_account" {
   value       = google_service_account.api_runtime.email
 }
 
+output "ci_test_service_account" {
+  description = "Restricted service account for pull request validation builds."
+  value       = google_service_account.ci_test.email
+}
+
 output "jwt_signing_secret_id" {
   description = "Secret Manager resource name; the secret value is provisioned separately."
   value       = google_secret_manager_secret.jwt_signing_keys.secret_id

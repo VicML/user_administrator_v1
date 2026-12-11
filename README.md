@@ -57,9 +57,9 @@ FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 \
 uv run --project pyproject.toml python scripts/provision_oauth_client.py \
   --client-id local-evaluator \
   --scope users:read --scope users:write
+```
 
 The command displays the secret only once. Store it in the client's secret store. The server persists only the Argon2 hash.
-```
 
 Running the command again with the same client ID preserves the existing hash and scopes; it does not reveal or rotate the secret. In GCP, run the command with an ADC identity authorized to access Firestore. The consuming client should store its secret in its own Secret Manager. Read endpoints require users:read; creating, updating, or deleting users requires users:write. Assigning the admin role also requires users:admin.
 
@@ -74,6 +74,41 @@ Store a JSON object containing the accepted keys in Secret Manager. When rotatin
 Configure JWT_SIGNING_KEYS_JSON as a reference to the secret and set JWT_ACTIVE_KID=2026-02. After waiting longer than the maximum token lifetime, publish a new secret version that removes 2026-01. Do not store this JSON in Git or in the image.
 
 The token endpoint still needs edge rate limiting before it is exposed in production. A per-instance limiter would not be effective as Cloud Run scales.
+
+## Initial GCP Bootstrap and Deployment
+
+The one-time manual bootstrap trigger runs tests, creates a private versioned Terraform state bucket, adopts it into the bootstrap Terraform state, provisions the platform and a JWT signing key in Secret Manager, builds and deploys the initial staging release to Cloud Run, and creates the staging release and pull request triggers. It does not create a GCP project or connect GitHub; those are prerequisites.
+
+Before using it:
+
+- Install Google Cloud CLI, run `gcloud auth login`, and select an existing project with billing enabled.
+- Enable the Cloud Build API and connect the GitHub repository through a Cloud Build v2 connection. The repository resource must point to this project and the same region used by the trigger.
+- Create a dedicated bootstrap service account. Grant it the roles required by the initial build: `roles/serviceusage.serviceUsageAdmin`, `roles/storage.admin`, `roles/iam.serviceAccountAdmin`, `roles/iam.roleAdmin`, `roles/resourcemanager.projectIamAdmin`, `roles/artifactregistry.admin`, `roles/datastore.owner`, `roles/run.admin`, `roles/secretmanager.admin`, `roles/monitoring.editor`, `roles/cloudbuild.builds.editor`, and `roles/logging.logWriter`. The platform stack grants that account `roles/iam.serviceAccountUser` only on the runtime and trigger service accounts it must use. The human identity creating/running the trigger needs `roles/iam.serviceAccountUser` on the bootstrap account and Cloud Build permissions to create, run, and approve builds.
+- Protect `main` and review the bootstrap config. It has elevated project permissions; the trigger requires manual approval. Delete or disable the bootstrap trigger after a successful initial deployment.
+- Commit and push the bootstrap config and scripts to the `main` branch before creating/running the trigger. The bootstrap run itself still requires approval in Cloud Build.
+
+Create the trigger from the repository root:
+
+```bash
+export PATH="$HOME/.local/google-cloud-sdk/bin:$PATH" # only if gcloud is installed there
+gcloud auth login
+./scripts/init_bootstrap_trigger.sh
+```
+
+The script prompts for the project ID, Cloud Build region, full Cloud Build v2 repository resource name, bootstrap service account email, and globally unique state bucket name. It creates a manual trigger with approval required and then reads it back from Cloud Build to verify its repository, branch, build config, service account, substitutions, and approval setting. Rerunning it leaves a matching trigger unchanged and fails if an existing trigger with that name differs. It does not create infrastructure or run the trigger itself. The build creates the bucket if needed, then uses Terraform remote state from the beginning. It deploys the current commit as `staging`; later release tags use the automated release triggers.
+
+The initial build uses an enabled JWT secret version if it contains the configured active key ID. If the secret has no enabled versions, it generates a signing key and writes it directly to Secret Manager without printing or storing its value in the repository. Keep the generated secret there; do not add it to Git, substitutions, or build arguments.
+
+Run the created trigger from the CLI with the same project and region entered above, then approve the build in Cloud Build when it requests approval:
+
+```bash
+gcloud builds triggers run infrastructure-bootstrap \
+  --project=YOUR_PROJECT_ID \
+  --region=YOUR_CLOUD_BUILD_REGION \
+  --branch=main
+```
+
+The build output reports the staging Cloud Run URL. The bootstrap trigger is privileged and intended for initial setup. After success, delete or disable it, remove its project-level bootstrap role grants, and apply the platform stack with `bootstrap_service_account_email` empty to remove the temporary service-account impersonation bindings. The staging release and pull request triggers are created by Terraform and use separate service accounts.
 
 ## Logging and Monitoring
 

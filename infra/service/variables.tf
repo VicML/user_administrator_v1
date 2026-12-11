@@ -69,13 +69,13 @@ variable "jwt_active_kid" {
 variable "jwt_issuer" {
   description = "JWT issuer claim expected by the API."
   type        = string
-  default     = "user-admin"
+  default     = "user-administrator"
 }
 
 variable "jwt_audience" {
   description = "JWT audience claim expected by the API."
   type        = string
-  default     = "user-admin"
+  default     = "user-administrator"
 }
 
 variable "min_instance_count" {

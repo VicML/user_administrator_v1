@@ -6,5 +6,14 @@ __pycache__
 .env
 .env.*
 !.env.example
-tests
+.client-local.json
+**/.terraform/
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfplan
+**/*.plan
+**/backend.hcl
+**/terraform.tfvars
+**/*.auto.tfvars
+**/*.auto.tfvars.json
 *.log

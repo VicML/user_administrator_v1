@@ -1,24 +1,7 @@
 # Terraform state
 
-Bootstrap starts with a local backend because it creates the bucket that will become the remote backend. After the bucket exists, configure a credential-free GCS backend and migrate the protected local state:
+The initial Cloud Build bootstrap creates a private, versioned state bucket, configures the GCS backend, and imports the bucket into `infra/bootstrap` state before applying the root module. This avoids persisting bootstrap state in the repository or a local build workspace. ADC from the trigger's user-managed service account authorizes access; no backend credentials are committed.
 
-```hcl
-terraform {
-  backend "gcs" {
-    bucket = "BOOTSTRAP_BUCKET_NAME"
-    prefix = "admin/bootstrap"
-  }
-}
-```
+Bootstrap, platform, service, and CI roots use separate prefixes in the same bucket, for example `user-admin/bootstrap`, `user-admin/platform/staging`, `user-admin/service/staging`, and `user-admin/ci/staging`. Do not create state per release tag. Commit each root module's `.terraform.lock.hcl`; keep state, binary plans, and `.terraform/` out of Git.
 
-From `infra/bootstrap`, first make a private copy of the local state outside the repository. Then run:
-
-```bash
-terraform init -migrate-state
-terraform state list
-terraform plan
-```
-
-Confirm that the state migrated to the GCS backend and that the plan proposes no changes before securely removing the local copy. ADC authorizes access; do not put credentials in the backend block.
-
-Platform and service states use the same private bucket with separate prefixes, such as `admin/platform/dev` and `admin/service/dev`. Do not create a separate state per tag. Commit each root module's `.terraform.lock.hcl`; keep state, binary plans, and `.terraform/` out of Git.
+For local Terraform work, provide an ignored `backend.hcl` and a local `terraform.tfvars` with non-secret values, then initialize the desired root with `terraform init -backend-config=backend.hcl`. ADC authorizes GCS and provider access. Review `terraform plan` before applying local changes.

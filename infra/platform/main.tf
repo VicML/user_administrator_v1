@@ -105,6 +105,30 @@ resource "google_service_account" "ci_test" {
   depends_on = [google_project_service.required]
 }
 
+resource "google_service_account_iam_member" "bootstrap_act_as_runtime" {
+  count = var.bootstrap_service_account_email == "" ? 0 : 1
+
+  service_account_id = google_service_account.api_runtime.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${var.bootstrap_service_account_email}"
+}
+
+resource "google_service_account_iam_member" "bootstrap_act_as_pipeline" {
+  count = var.bootstrap_service_account_email == "" ? 0 : 1
+
+  service_account_id = "projects/${var.project_id}/serviceAccounts/${var.terraform_pipeline_service_account}"
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${var.bootstrap_service_account_email}"
+}
+
+resource "google_service_account_iam_member" "bootstrap_act_as_ci_test" {
+  count = var.bootstrap_service_account_email == "" ? 0 : 1
+
+  service_account_id = google_service_account.ci_test.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${var.bootstrap_service_account_email}"
+}
+
 resource "google_project_iam_custom_role" "cloud_run_deployer" {
   project     = var.project_id
   role_id     = "userAdminCloudRunDeployer"

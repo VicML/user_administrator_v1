@@ -1,0 +1,101 @@
+steps:
+  - id: build-test-runner
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -f
+      - ci/Dockerfile
+      - -t
+      - admin-ci:$COMMIT_SHA
+      - .
+
+  - id: verify-unit-integration-and-smoke
+    name: gcr.io/cloud-builders/docker
+    args: [run, --rm, admin-ci:$COMMIT_SHA]
+    waitFor: [build-test-runner]
+
+  - id: create-private-terraform-state-bucket
+    name: gcr.io/google.com/cloudsdktool/google-cloud-cli:stable
+    entrypoint: bash
+    args: [ci/create_state_bucket.sh]
+    env:
+      - PROJECT_ID=$PROJECT_ID
+      - STATE_BUCKET=$_STATE_BUCKET
+      - REGION=$_REGION
+    waitFor: [verify-unit-integration-and-smoke]
+
+  - id: bootstrap-terraform-and-platform
+    name: hashicorp/terraform:1.17.3
+    entrypoint: sh
+    args: [ci/apply_bootstrap_and_platform.sh]
+    env:
+      - PROJECT_ID=$PROJECT_ID
+      - STATE_BUCKET=$_STATE_BUCKET
+      - STATE_PREFIX=$_STATE_PREFIX
+      - REGION=$_REGION
+      - BOOTSTRAP_SERVICE_ACCOUNT_EMAIL=$_BOOTSTRAP_SERVICE_ACCOUNT_EMAIL
+    waitFor: [create-private-terraform-state-bucket]
+
+  - id: ensure-jwt-signing-key-version
+    name: gcr.io/google.com/cloudsdktool/google-cloud-cli:stable
+    entrypoint: bash
+    args: [ci/ensure_initial_jwt_secret.sh]
+    env:
+      - PROJECT_ID=$PROJECT_ID
+      - JWT_SECRET_ID=jwt-signing-keys
+      - JWT_ACTIVE_KID=$_JWT_ACTIVE_KID
+    waitFor: [bootstrap-terraform-and-platform]
+
+  - id: build-api-image
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --build-arg
+      - VCS_REF=$COMMIT_SHA
+      - --tag
+      - $_REGION-docker.pkg.dev/$PROJECT_ID/user-admin/api:bootstrap-$BUILD_ID
+      - .
+    waitFor: [ensure-jwt-signing-key-version]
+
+  - id: push-api-image
+    name: gcr.io/cloud-builders/docker
+    args: [push, $_REGION-docker.pkg.dev/$PROJECT_ID/user-admin/api:bootstrap-$BUILD_ID]
+    waitFor: [build-api-image]
+
+  - id: resolve-image-digest
+    name: gcr.io/google.com/cloudsdktool/google-cloud-cli:stable
+    entrypoint: bash
+    args: [ci/resolve_bootstrap_image_digest.sh]
+    env:
+      - PROJECT_ID=$PROJECT_ID
+      - REGION=$_REGION
+      - BUILD_ID=$BUILD_ID
+    waitFor: [push-api-image]
+
+  - id: deploy-staging-and-create-release-triggers
+    name: hashicorp/terraform:1.17.3
+    entrypoint: sh
+    args: [ci/apply_service_and_ci.sh]
+    env:
+      - PROJECT_ID=$PROJECT_ID
+      - STATE_BUCKET=$_STATE_BUCKET
+      - REGION=$_REGION
+      - ENVIRONMENT=$_ENVIRONMENT
+      - BUILD_REPOSITORY=$_BUILD_REPOSITORY
+      - JWT_ACTIVE_KID=$_JWT_ACTIVE_KID
+      - COMMIT_SHA=$COMMIT_SHA
+    waitFor: [resolve-image-digest]
+
+substitutions:
+  _STATE_BUCKET: replace-with-globally-unique-state-bucket
+  _STATE_PREFIX: user-admin/bootstrap
+  _REGION: us-central1
+  _BUILD_REPOSITORY: replace-with-cloud-build-v2-repository-resource
+  _BOOTSTRAP_SERVICE_ACCOUNT_EMAIL: replace-with-bootstrap-service-account-email
+  _ENVIRONMENT: staging
+  _JWT_ACTIVE_KID: bootstrap-v1
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  substitutionOption: MUST_MATCH
+timeout: 7200s

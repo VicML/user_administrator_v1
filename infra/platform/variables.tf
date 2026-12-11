@@ -30,6 +30,12 @@ variable "terraform_pipeline_service_account" {
   type        = string
 }
 
+variable "bootstrap_service_account_email" {
+  description = "One-time bootstrap build identity; scoped act-as permissions are granted only to the API and build identities it must configure."
+  type        = string
+  default     = ""
+}
+
 variable "enable_point_in_time_recovery" {
   description = "Enable Firestore PITR; evaluate storage cost and recovery needs first."
   type        = bool
