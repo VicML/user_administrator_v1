@@ -9,9 +9,26 @@ steps:
       - admin-ci:$COMMIT_SHA
       - .
 
-  - id: verify-unit-integration-and-smoke
+  - id: verify-static-and-unit
     name: gcr.io/cloud-builders/docker
-    args: [run, --rm, admin-ci:$COMMIT_SHA]
+    args:
+      - run
+      - --rm
+      - --entrypoint
+      - bash
+      - admin-ci:$COMMIT_SHA
+      - ci/verify_release_static.sh
+    waitFor: [build-test-runner]
+
+  - id: verify-emulator-integration-and-smoke
+    name: gcr.io/cloud-builders/docker
+    args:
+      - run
+      - --rm
+      - --entrypoint
+      - bash
+      - admin-ci:$COMMIT_SHA
+      - ci/run_emulated_release_checks.sh
     waitFor: [build-test-runner]
 
   - id: create-private-terraform-state-bucket
@@ -22,7 +39,7 @@ steps:
       - PROJECT_ID=$PROJECT_ID
       - STATE_BUCKET=$_STATE_BUCKET
       - REGION=$_REGION
-    waitFor: [verify-unit-integration-and-smoke]
+    waitFor: [verify-static-and-unit, verify-emulator-integration-and-smoke]
 
   - id: bootstrap-terraform-and-platform
     name: hashicorp/terraform:1.17.3

@@ -77,7 +77,7 @@ The token endpoint still needs edge rate limiting before it is exposed in produc
 
 ## Initial GCP Bootstrap and Deployment
 
-The one-time manual bootstrap trigger runs tests, creates a private versioned Terraform state bucket, adopts it into the bootstrap Terraform state, provisions the platform and a JWT signing key in Secret Manager, builds and deploys the initial staging release to Cloud Run, and creates the staging release and pull request triggers. A GCP project and the GitHub authorization are prerequisites: Cloud Build cannot create the project or its own initial trigger from a build that does not yet exist.
+The one-time manual bootstrap trigger runs static/unit and Firestore emulator checks in parallel, creates a private versioned Terraform state bucket, adopts it into the bootstrap Terraform state, provisions the platform and a JWT signing key in Secret Manager, builds and deploys the initial staging release to Cloud Run, and creates the staging release and pull request triggers. A GCP project and the GitHub authorization are prerequisites: Cloud Build cannot create the project or its own initial trigger from a build that does not yet exist.
 
 ### End-to-end setup
 
