@@ -6,7 +6,13 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.security.client_registry import ClientProvisioner
 from app.services.token_issuer import TokenIssuer
 
-bearer_auth = HTTPBearer(auto_error=False)
+bearer_auth = HTTPBearer(
+    auto_error=False,
+    description=(
+        "Paste the JWT returned by POST /oauth/token. Swagger UI adds the "
+        "`Bearer` prefix. The token's scopes authorize user API operations."
+    ),
+)
 BearerCredentials = Annotated[
     HTTPAuthorizationCredentials | None,
     Depends(bearer_auth),

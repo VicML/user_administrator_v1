@@ -111,6 +111,20 @@ def create_app(
     app = FastAPI(
         title="User Administration API",
         version="0.1.0",
+        description=(
+            "## Authentication in Swagger\n\n"
+            "1. Call `POST /oauth/token` with the provisioned client credentials "
+            "using HTTP Basic (client ID as username, client secret as password) "
+            "and the `client_credentials` grant.\n"
+            "2. Copy `access_token` from the response.\n"
+            "3. Select **Authorize**, paste the token into the HTTP Bearer field "
+            "without the `Bearer ` prefix, and authorize. Swagger UI will then "
+            "send it as `Authorization: Bearer <token>` to protected routes.\n\n"
+            "The token endpoint's HTTP Basic credentials are not automatically "
+            "converted into Bearer authorization. Read operations require "
+            "`users:read`; create, update, and delete require `users:write`. "
+            "Assigning the `admin` role also requires `users:admin`."
+        ),
         lifespan=lifespan,
     )
     app.state.user_repository = user_repository

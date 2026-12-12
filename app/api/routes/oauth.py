@@ -8,7 +8,15 @@ from app.security.client_registry import ClientProvisioner
 from app.services.token_issuer import TokenIssuer
 
 router = APIRouter(tags=["oauth"])
-basic_auth = HTTPBasic(auto_error=False)
+basic_auth = HTTPBasic(
+    auto_error=False,
+    description=(
+        "Authenticates the OAuth client only when requesting a token from "
+        "POST /oauth/token. Enter the client_id as username and client_secret "
+        "as password. The returned access token must be authorized separately "
+        "with the Bearer scheme for protected API routes."
+    ),
+)
 BasicCredentials = Annotated[HTTPBasicCredentials | None, Depends(basic_auth)]
 
 
@@ -23,7 +31,24 @@ def oauth_error(error: str, status_code: int, challenge: str | None = None):
     )
 
 
-@router.post("/oauth/token")
+@router.post(
+    "/oauth/token",
+    summary="Issue an OAuth access token",
+    description=(
+        "Uses the OAuth 2.0 client_credentials grant. Authenticate with HTTP "
+        "Basic using the provisioned client_id and client_secret, and send "
+        "grant_type=client_credentials plus the requested space-separated "
+        "scopes as form data. For read-only access, enter the scope exactly "
+        "as `users:read`; for create, update, and delete operations, enter it "
+        "exactly as `users:write`. To request both, enter `users:read "
+        "users:write` in the same scope field. The client must have each "
+        "requested scope assigned. The response contains a short-lived JWT in "
+        "access_token. Swagger UI does not transfer this response token to "
+        "Bearer authorization automatically: copy access_token, open "
+        "Authorize, and paste it into the Bearer scheme without the `Bearer ` "
+        "prefix. Use only scopes assigned to the client."
+    ),
+)
 def issue_token(
     request: Request,
     response: Response,
