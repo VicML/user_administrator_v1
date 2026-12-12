@@ -143,7 +143,7 @@ Run these steps from a trusted workstation with permission to create projects, l
    ./scripts/init_bootstrap_trigger.sh
    ```
 
-   It prompts for the project ID, region, full Cloud Build v2 repository resource, bootstrap service account email, and globally unique state bucket name. It reads the trigger back and verifies repository, branch, build config, service account, substitutions, and approval setting. Re-running it leaves a matching trigger unchanged and rejects a mismatch. It does not run the trigger or apply Terraform.
+   It prompts separately for the project ID, region, Cloud Build connection name, Cloud Build repository name, bootstrap service account email, and globally unique state bucket name. It constructs the full Cloud Build v2 repository resource, then reads the trigger back and verifies repository, branch, build config, service account, substitutions, and approval setting. Re-running it leaves a matching trigger unchanged and rejects a mismatch. It does not run the trigger or apply Terraform.
 
 7. Start the bootstrap build and approve it in Cloud Build when prompted:
 
