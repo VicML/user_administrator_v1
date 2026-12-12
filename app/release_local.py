@@ -13,7 +13,9 @@ class ReleaseError(RuntimeError):
 
 
 def _run(command: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
-    result = subprocess.run(command, cwd=cwd, capture_output=True, text=True)
+    result = subprocess.run(
+        command, check=False, cwd=cwd, capture_output=True, text=True
+    )
     if result.returncode:
         detail = result.stderr.strip() or result.stdout.strip()
         raise ReleaseError(f"command failed ({' '.join(command)}): {detail}")
@@ -55,6 +57,7 @@ def release_local(
             cwd=repo,
             capture_output=True,
             text=True,
+            check=False,
         )
         if inspected.returncode or inspected.stdout.strip() != manifest.get("image_id"):
             raise ReleaseError("previous local image artifact is missing or changed")
@@ -105,4 +108,5 @@ def release_local(
                 cwd=repo,
                 capture_output=True,
                 text=True,
+                check=False,
             )

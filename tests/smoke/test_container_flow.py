@@ -12,9 +12,7 @@ def test_container_authenticates_and_completes_user_crud():
     client_id = os.getenv("CLIENT_ID")
     client_secret = os.getenv("CLIENT_SECRET")
     if not all((base_url, client_id, client_secret)):
-        pytest.fail(
-            "API_URL, CLIENT_ID and CLIENT_SECRET are required"
-        )
+        pytest.fail("API_URL, CLIENT_ID and CLIENT_SECRET are required")
 
     with Client(base_url=base_url, timeout=10) as client:
         health = client.get("/health")

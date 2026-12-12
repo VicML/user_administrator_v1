@@ -2,12 +2,13 @@ import os
 import subprocess
 from pathlib import Path
 
-
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 PREPARE_SCRIPT = REPOSITORY_ROOT / "scripts" / "prepare_gcp_project.sh"
 
 
-def run_prepare_script(tmp_path: Path, billing_enabled: str) -> subprocess.CompletedProcess[str]:
+def run_prepare_script(
+    tmp_path: Path, billing_enabled: str
+) -> subprocess.CompletedProcess[str]:
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
     fake_gcloud = fake_bin / "gcloud"
