@@ -154,7 +154,19 @@ Run these steps from a trusted workstation with permission to create projects, l
 
    The build creates the private, versioned state bucket if needed and uses Terraform remote state from the start. It runs tests, applies bootstrap and platform infrastructure, prepares the JWT signing key in Secret Manager, builds the image, deploys the current commit to staging, and creates the staging release and pull request triggers. The build output includes the Cloud Run URL. Later release tags run through the automated release trigger.
 
-8. After a successful bootstrap, delete or disable the manual bootstrap trigger, remove its project-level role grants, and apply the platform stack with `bootstrap_service_account_email` empty to remove temporary service-account impersonation bindings. Keep the release and pull request triggers and their narrower service accounts. The human identity creating/running the trigger needs `roles/iam.serviceAccountUser` on the bootstrap account and Cloud Build permissions to create, run, and approve builds.
+8. After a successful bootstrap, remove the temporary bootstrap access. Authenticate `gcloud` and Terraform ADC, then run the cleanup script from the repository root:
+
+   ```bash
+   gcloud auth login
+   gcloud auth application-default login
+   export GCP_PROJECT_ID='YOUR_PROJECT_ID'
+   export BUILD_REGION='YOUR_CLOUD_BUILD_REGION'
+   export STATE_BUCKET='YOUR_TERRAFORM_STATE_BUCKET'
+   export BOOTSTRAP_SERVICE_ACCOUNT='bootstrap-deployer@YOUR_PROJECT_ID.iam.gserviceaccount.com'
+   ./scripts/cleanup_bootstrap.sh
+   ```
+
+   The script verifies the bootstrap trigger, plans the platform stack with `bootstrap_service_account_email` empty, and refuses any Terraform plan that changes resources beyond the three bootstrap impersonation bindings. Review and confirm the plan; it then applies it, deletes only the `infrastructure-bootstrap` trigger, and removes the bootstrap service account's temporary project-level roles. It leaves the service account, staging release/PR triggers, and application resources intact. The cleanup is safe to rerun if interrupted. The human identity needs permission to update the platform IAM bindings, delete the manual trigger, and remove project-level IAM grants.
 
 The initial build uses an enabled JWT secret version if it contains the configured active key ID. If the secret has no enabled versions, it generates a signing key and writes it directly to Secret Manager without printing or storing its value in the repository. Keep the generated secret there; do not add it to Git, substitutions, or build arguments.
 
