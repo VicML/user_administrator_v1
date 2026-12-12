@@ -18,13 +18,16 @@ version_name="$(gcloud secrets versions list "$JWT_SECRET_ID" \
   --format='value(name)' | awk -F/ 'NF { print $NF; exit }')"
 
 if [[ -z "$version_name" ]]; then
-  python3 - "$JWT_ACTIVE_KID" <<'PY' | gcloud secrets versions add "$JWT_SECRET_ID" --project="$PROJECT_ID" --data-file=- >/dev/null
-import json
-import secrets
-import sys
-
-print(json.dumps({sys.argv[1]: secrets.token_urlsafe(48)}))
-PY
+  # The Cloud SDK builder image does not guarantee python3. Generate a
+  # JSON-safe hexadecimal key using standard shell utilities instead.
+  jwt_key="$(od -An -N48 -tx1 /dev/urandom | tr -d '[:space:]')"
+  [[ "$jwt_key" =~ ^[0-9a-f]{96}$ ]] || {
+    echo 'Could not generate a valid JWT signing key.' >&2
+    exit 1
+  }
+  secret_payload="{\"$JWT_ACTIVE_KID\":\"$jwt_key\"}"
+  printf '%s' "$secret_payload" \
+    | gcloud secrets versions add "$JWT_SECRET_ID" --project="$PROJECT_ID" --data-file=- >/dev/null
 
   version_name="$(gcloud secrets versions list "$JWT_SECRET_ID" \
     --project="$PROJECT_ID" \
@@ -33,10 +36,11 @@ PY
     --limit=1 \
     --format='value(name)' | awk -F/ 'NF { print $NF; exit }')"
 else
+  escaped_kid="${JWT_ACTIVE_KID//./\\.}"
   if ! gcloud secrets versions access "$version_name" \
       --secret="$JWT_SECRET_ID" \
       --project="$PROJECT_ID" \
-      | python3 -c 'import json,sys; value=json.load(sys.stdin).get(sys.argv[1]); sys.exit(0 if isinstance(value,str) and len(value.encode()) >= 32 else 1)' "$JWT_ACTIVE_KID"; then
+      | grep -Eq "\"${escaped_kid}\"[[:space:]]*:[[:space:]]*\"[A-Za-z0-9_-]{32,}\""; then
     printf 'Secret %s already has an enabled version but it does not contain JWT_ACTIVE_KID=%s. Set the correct trigger substitution or rotate the secret deliberately.\n' \
       "$JWT_SECRET_ID" "$JWT_ACTIVE_KID" >&2
     exit 1
