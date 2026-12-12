@@ -14,6 +14,12 @@ terraform -chdir="$bootstrap" init \
   -backend-config="bucket=$STATE_BUCKET" \
   -backend-config="prefix=$STATE_PREFIX"
 
+# Terraform evaluates required root-module variables for state and import
+# commands too, so provide them before inspecting or importing the state.
+export TF_VAR_project_id="$PROJECT_ID"
+export TF_VAR_region="$REGION"
+export TF_VAR_state_bucket_name="$STATE_BUCKET"
+
 if ! terraform -chdir="$bootstrap" state list 2>/dev/null | grep -qx 'google_storage_bucket.terraform_state'; then
   terraform -chdir="$bootstrap" import \
     -input=false \
@@ -35,10 +41,7 @@ fi
 terraform -chdir="$bootstrap" plan \
   -input=false \
   -lock-timeout=5m \
-  -out=/workspace/bootstrap.tfplan \
-  -var="project_id=$PROJECT_ID" \
-  -var="region=$REGION" \
-  -var="state_bucket_name=$STATE_BUCKET"
+  -out=/workspace/bootstrap.tfplan
 terraform -chdir="$bootstrap" apply -input=false -lock-timeout=5m /workspace/bootstrap.tfplan
 terraform -chdir="$bootstrap" output -raw terraform_pipeline_service_account > /workspace/pipeline-service-account-email
 
