@@ -1,6 +1,9 @@
 FROM ghcr.io/astral-sh/uv:0.13.7 AS uv
 FROM python:3.13.11-slim-bookworm
 
+ARG VCS_REF=unknown
+LABEL org.opencontainers.image.revision="${VCS_REF}"
+
 COPY --from=uv /uv /uvx /bin/
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
