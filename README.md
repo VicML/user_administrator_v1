@@ -77,25 +77,84 @@ The token endpoint still needs edge rate limiting before it is exposed in produc
 
 ## Initial GCP Bootstrap and Deployment
 
-The one-time manual bootstrap trigger runs tests, creates a private versioned Terraform state bucket, adopts it into the bootstrap Terraform state, provisions the platform and a JWT signing key in Secret Manager, builds and deploys the initial staging release to Cloud Run, and creates the staging release and pull request triggers. It does not create a GCP project or connect GitHub; those are prerequisites.
+The one-time manual bootstrap trigger runs tests, creates a private versioned Terraform state bucket, adopts it into the bootstrap Terraform state, provisions the platform and a JWT signing key in Secret Manager, builds and deploys the initial staging release to Cloud Run, and creates the staging release and pull request triggers. A GCP project and the GitHub authorization are prerequisites: Cloud Build cannot create the project or its own initial trigger from a build that does not yet exist.
 
-Before using it:
+### End-to-end setup
 
-- Install Google Cloud CLI, run `gcloud auth login`, and select an existing project with billing enabled.
-- Enable the Cloud Build API and connect the GitHub repository through a Cloud Build v2 connection. The repository resource must point to this project and the same region used by the trigger.
-- Create a dedicated bootstrap service account. Grant it the roles required by the initial build: `roles/serviceusage.serviceUsageAdmin`, `roles/storage.admin`, `roles/iam.serviceAccountAdmin`, `roles/iam.roleAdmin`, `roles/resourcemanager.projectIamAdmin`, `roles/artifactregistry.admin`, `roles/datastore.owner`, `roles/run.admin`, `roles/secretmanager.admin`, `roles/monitoring.editor`, `roles/cloudbuild.builds.editor`, and `roles/logging.logWriter`. The platform stack grants that account `roles/iam.serviceAccountUser` only on the runtime and trigger service accounts it must use. The human identity creating/running the trigger needs `roles/iam.serviceAccountUser` on the bootstrap account and Cloud Build permissions to create, run, and approve builds.
-- Protect `main` and review the bootstrap config. It has elevated project permissions; the trigger requires manual approval. Delete or disable the bootstrap trigger after a successful initial deployment.
-- Commit and push the bootstrap config and scripts to the `main` branch before creating/running the trigger. The bootstrap run itself still requires approval in Cloud Build.
+Run these steps from a trusted workstation with permission to create projects, link billing, and grant project IAM. The scripts are in this repository so the setup is reviewable and repeatable. They prompt before granting the bootstrap identity broad, temporary permissions. Do not put credentials or secret values in Git.
 
-Create the trigger from the repository root:
+1. Install Google Cloud CLI, authenticate, and select a billing account you are allowed to use:
 
-```bash
-export PATH="$HOME/.local/google-cloud-sdk/bin:$PATH" # only if gcloud is installed there
-gcloud auth login
-./scripts/init_bootstrap_trigger.sh
-```
+   ```bash
+   gcloud auth login
+   gcloud billing accounts list
+   ```
 
-The script prompts for the project ID, Cloud Build region, full Cloud Build v2 repository resource name, bootstrap service account email, and globally unique state bucket name. It creates a manual trigger with approval required and then reads it back from Cloud Build to verify its repository, branch, build config, service account, substitutions, and approval setting. Rerunning it leaves a matching trigger unchanged and fails if an existing trigger with that name differs. It does not create infrastructure or run the trigger itself. The build creates the bucket if needed, then uses Terraform remote state from the beginning. It deploys the current commit as `staging`; later release tags use the automated release triggers.
+2. Create a new project and link billing. Choose a globally unique project ID and use the billing account ID from the previous command:
+
+   ```bash
+   export GCP_PROJECT_ID='YOUR_UNIQUE_PROJECT_ID'
+   export BILLING_ACCOUNT_ID='YOUR_BILLING_ACCOUNT_ID'
+   gcloud projects create "$GCP_PROJECT_ID" --name='User Administration API'
+   gcloud billing projects link "$GCP_PROJECT_ID" --billing-account="$BILLING_ACCOUNT_ID"
+   ```
+
+   If using an existing project, omit project creation and confirm billing is enabled with `gcloud billing projects describe "$GCP_PROJECT_ID"`.
+
+3. Prepare APIs, the bootstrap service account, and its one-time IAM grants:
+
+   ```bash
+   export BOOTSTRAP_SERVICE_ACCOUNT='bootstrap-deployer'
+   ./scripts/prepare_gcp_project.sh
+   ```
+
+   The script is idempotent for the API enablement, service account, and IAM bindings. The bootstrap identity receives project-level permissions to provision the initial platform. Remove these broad grants after bootstrap; the permanent deployment identities are narrower and are created by Terraform.
+
+4. Create and authorize the Cloud Build GitHub connection. This is the user-interactive OAuth step; the CLI prints a URL to open in a browser. Authorize the Cloud Build GitHub App and install it only for the intended private repository:
+
+   ```bash
+   export BUILD_REGION='YOUR_CLOUD_BUILD_REGION'
+   export GITHUB_CONNECTION='YOUR_CONNECTION_NAME'
+   gcloud builds connections create github "$GITHUB_CONNECTION" \
+     --project="$GCP_PROJECT_ID" --region="$BUILD_REGION"
+   gcloud builds connections describe "$GITHUB_CONNECTION" \
+     --project="$GCP_PROJECT_ID" --region="$BUILD_REGION"
+   ```
+
+   Complete both browser prompts shown by Cloud Build. Re-run `describe` and continue only when the installation state is `COMPLETE`. The GitHub OAuth token is managed by Cloud Build/Secret Manager; do not copy it into a local file or Terraform variable.
+
+5. Register the private repository with the completed connection. The repository resource must use the same project and region as the connection and trigger:
+
+   ```bash
+   export GITHUB_REPOSITORY='YOUR_GITHUB_OWNER/YOUR_PRIVATE_REPOSITORY'
+   export BUILD_REPOSITORY_NAME='user-administrator-api'
+   gcloud builds repositories create "$BUILD_REPOSITORY_NAME" \
+     --project="$GCP_PROJECT_ID" --region="$BUILD_REGION" \
+     --connection="$GITHUB_CONNECTION" \
+     --remote-uri="https://github.com/$GITHUB_REPOSITORY.git"
+   gcloud builds repositories describe "$BUILD_REPOSITORY_NAME" \
+     --project="$GCP_PROJECT_ID" --region="$BUILD_REGION" \
+     --connection="$GITHUB_CONNECTION"
+   ```
+
+6. Protect `main`, review `cloudbuild-bootstrap.yaml`, then commit and push the bootstrap config and scripts. Create the manual, approval-gated trigger from the repository root:
+
+   ```bash
+   ./scripts/init_bootstrap_trigger.sh
+   ```
+
+   It prompts for the project ID, region, full Cloud Build v2 repository resource, bootstrap service account email, and globally unique state bucket name. It reads the trigger back and verifies repository, branch, build config, service account, substitutions, and approval setting. Re-running it leaves a matching trigger unchanged and rejects a mismatch. It does not run the trigger or apply Terraform.
+
+7. Start the bootstrap build and approve it in Cloud Build when prompted:
+
+   ```bash
+   gcloud builds triggers run infrastructure-bootstrap \
+     --project="$GCP_PROJECT_ID" --region="$BUILD_REGION" --branch=main
+   ```
+
+   The build creates the private, versioned state bucket if needed and uses Terraform remote state from the start. It runs tests, applies bootstrap and platform infrastructure, prepares the JWT signing key in Secret Manager, builds the image, deploys the current commit to staging, and creates the staging release and pull request triggers. The build output includes the Cloud Run URL. Later release tags run through the automated release trigger.
+
+8. After a successful bootstrap, delete or disable the manual bootstrap trigger, remove its project-level role grants, and apply the platform stack with `bootstrap_service_account_email` empty to remove temporary service-account impersonation bindings. Keep the release and pull request triggers and their narrower service accounts. The human identity creating/running the trigger needs `roles/iam.serviceAccountUser` on the bootstrap account and Cloud Build permissions to create, run, and approve builds.
 
 The initial build uses an enabled JWT secret version if it contains the configured active key ID. If the secret has no enabled versions, it generates a signing key and writes it directly to Secret Manager without printing or storing its value in the repository. Keep the generated secret there; do not add it to Git, substitutions, or build arguments.
 
