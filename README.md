@@ -63,6 +63,18 @@ The command displays the secret only once. Store it in the client's secret store
 
 Running the command again with the same client ID preserves the existing hash and scopes; it does not reveal or rotate the secret. In GCP, run the command with an ADC identity authorized to access Firestore. The consuming client should store its secret in its own Secret Manager. Read endpoints require users:read; creating, updating, or deleting users requires users:write. Assigning the admin role also requires users:admin.
 
+To create a staging test client, authenticate ADC as an authorized operator, select the staging project, and run the same provisioner against that project's Firestore database:
+
+```bash
+gcloud auth application-default login
+export GOOGLE_CLOUD_PROJECT='STAGING_PROJECT_ID'
+uv run --project . python -m scripts.provision_oauth_client \
+  --client-id staging-smoke-$(date +%Y%m%d) \
+  --scope users:read
+```
+
+The operator needs Firestore access to create documents in `oauth_clients`. Capture the one-time `client_secret` output in a secure password manager or the test client's Secret Manager; do not paste it into tickets, Cloud Build substitutions/logs, or Git. Give test clients only the scopes they need. The script creates Firestore data directly; there is no public API endpoint for creating OAuth clients. Use a new client ID to rotate a lost test secret, then deactivate/remove the old client through the controlled operator workflow.
+
 ### Rotate the JWT Signing Key
 
 Store a JSON object containing the accepted keys in Secret Manager. When rotating the key, add the new key without removing the old one, then update `JWT_ACTIVE_KID` so newly issued tokens are signed with it:
@@ -73,7 +85,11 @@ Store a JSON object containing the accepted keys in Secret Manager. When rotatin
 
 Configure JWT_SIGNING_KEYS_JSON as a reference to the secret and set JWT_ACTIVE_KID=2026-02. After waiting longer than the maximum token lifetime, publish a new secret version that removes 2026-01. Do not store this JSON in Git or in the image.
 
-The token endpoint still needs edge rate limiting before it is exposed in production. A per-instance limiter would not be effective as Cloud Run scales.
+### Token endpoint rate limit
+
+The application applies a fixed-window quota of 10 successful token requests per OAuth client per 60 seconds by default. In Cloud Run, counters are updated transactionally in the shared Firestore collection `oauth_token_rate_limits`, so the quota is shared across service instances. Exceeded requests receive `429 Too Many Requests` with a `Retry-After` header. Local development without a GCP project uses an in-memory limiter and is therefore limited to one process.
+
+Configure the defaults with `TOKEN_RATE_LIMIT_MAX_REQUESTS` and `TOKEN_RATE_LIMIT_WINDOW_SECONDS`. This quota is keyed by the authenticated `client_id`; invalid client credentials are rejected before consuming it. Firestore adds a transaction to each successfully authenticated token request. This application-level quota protects issuance per known client; it is not an IP-based denial-of-service or credential-guessing control.
 
 ## Initial GCP Bootstrap and Deployment
 

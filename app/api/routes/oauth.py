@@ -41,6 +41,12 @@ def issue_token(
     if client is None:
         return oauth_error("invalid_client", status.HTTP_401_UNAUTHORIZED, "Basic")
 
+    retry_after = request.app.state.token_rate_limiter.consume(client.client_id)
+    if retry_after is not None:
+        limited = oauth_error("slow_down", status.HTTP_429_TOO_MANY_REQUESTS)
+        limited.headers["Retry-After"] = str(retry_after)
+        return limited
+
     requested_scopes = set(scope.split()) if scope else set(client.scopes)
     if not requested_scopes.issubset(client.scopes):
         return oauth_error("invalid_scope", status.HTTP_400_BAD_REQUEST)

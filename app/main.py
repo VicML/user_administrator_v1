@@ -20,6 +20,11 @@ from app.repositories.memory_oauth_client_repository import MemoryOAuthClientRep
 from app.repositories.memory_user_repository import MemoryUserRepository
 from app.repositories.user_repository import UserRepository
 from app.security.client_registry import ClientProvisioner, OAuthClientRepository
+from app.security.token_rate_limiter import (
+    FirestoreTokenRateLimiter,
+    MemoryTokenRateLimiter,
+    TokenRateLimiter,
+)
 from app.services.token_issuer import TokenIssuer
 
 
@@ -31,6 +36,7 @@ def create_app(
     token_audience: str | None = None,
     token_signing_keys: dict[str, str] | None = None,
     token_active_kid: str | None = None,
+    token_rate_limiter: TokenRateLimiter | None = None,
 ) -> FastAPI:
     logger = configure_logging()
     project_id = os.getenv("GOOGLE_CLOUD_PROJECT")
@@ -49,6 +55,21 @@ def create_app(
             client_repository = FirestoreOAuthClientRepository(client)
         else:
             client_repository = MemoryOAuthClientRepository()
+
+    rate_limit = int(os.getenv("TOKEN_RATE_LIMIT_MAX_REQUESTS", "10"))
+    rate_window = int(os.getenv("TOKEN_RATE_LIMIT_WINDOW_SECONDS", "60"))
+    if rate_limit < 1 or rate_window < 1:
+        raise ValueError("token rate limit and window must be positive integers")
+    if token_rate_limiter is None:
+        if project_id:
+            limiter_client = firestore.Client(
+                project=project_id, credentials=credentials
+            )
+            token_rate_limiter = FirestoreTokenRateLimiter(
+                limiter_client, rate_limit, rate_window
+            )
+        else:
+            token_rate_limiter = MemoryTokenRateLimiter(rate_limit, rate_window)
 
     signing_key = token_signing_key or os.getenv("JWT_SIGNING_KEY")
     keys_json = os.getenv("JWT_SIGNING_KEYS_JSON")
@@ -78,7 +99,11 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
-        for repository in (app.state.user_repository, app.state.client_repository):
+        for repository in (
+            app.state.user_repository,
+            app.state.client_repository,
+            app.state.token_rate_limiter,
+        ):
             close = getattr(repository, "close", None)
             if close is not None:
                 close()
@@ -92,6 +117,7 @@ def create_app(
     app.state.client_repository = client_repository
     app.state.client_provisioner = ClientProvisioner(client_repository)
     app.state.token_issuer = issuer_service
+    app.state.token_rate_limiter = token_rate_limiter
 
     @app.middleware("http")
     async def log_http_request(request, call_next):
