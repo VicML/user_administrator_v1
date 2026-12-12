@@ -19,3 +19,10 @@ terraform.tfvars
 *.auto.tfvars.json
 crash.log
 crash.*.log
+firestore-debug.log
+*.jtl
+/load-tests/*.log
+*.pem
+*.key
+*service-account*.json
+*credentials*.json
